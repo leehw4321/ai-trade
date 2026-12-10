@@ -5,6 +5,7 @@ import os
 import socket
 from pathlib import Path
 import subprocess
+import tempfile
 import threading
 import time
 import uuid
@@ -30,6 +31,23 @@ READ_RETRY_DELAYS = (1, 3)  # quick network errors on read-only calls are retrie
 LEASE_MARGIN = 20  # stop trusting our own lease this many seconds before it expires
 CHECK_SECONDS = 30  # background ownership check; every order is still checked right before it is sent
 CLEAR_RETRY_SECONDS = 2  # 실행권 반납 쓰기가 충돌하면 다시 읽고 쓰기 전 대기
+
+
+def run_detached_output(cmd, input, env, timeout):
+    """git을 실행하고 출력은 통로(pipe)가 아닌 임시 파일로 받는다.
+
+    2026-11-30 15:02 사고: push가 띄운 'git credential-manager store'가 끝나지 않고 출력 통로를 쥐고 있었다.
+    윈도우의 subprocess.run은 시간 초과 뒤 git을 죽이고 communicate()를 시간 제한 없이 다시 불러 통로가 닫히기를
+    영원히 기다렸고, 실행권 잠금을 쥔 채 멈춘 감시 스레드 때문에 12-07 09:01 주문 직전 확인에서 봇 전체가 멈췄다(손절 포함).
+    파일로 받으면 git 본체가 끝나는 것만 기다리므로, 남은 하위 프로그램이 봇을 붙잡지 못한다."""
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        extra = {} if input is not None else {'stdin': subprocess.DEVNULL}
+        result = subprocess.run(cmd, input=input, stdout=out, stderr=err, env=env, timeout=timeout,
+                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), **extra)
+        if result.stdout is None:
+            out.seek(0); err.seek(0)
+            result.stdout, result.stderr = out.read(), err.read()
+        return result
 
 
 class GitStore:
@@ -83,9 +101,7 @@ class GitStore:
         while True:
             started = time.monotonic()
             try:
-                result = subprocess.run(cmd, input=input.encode('utf-8') if input is not None else None,
-                                        capture_output=True, env=env, timeout=25,
-                                        creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                result = run_detached_output(cmd, input.encode('utf-8') if input is not None else None, env, 25)
             except subprocess.TimeoutExpired as ex:
                 self.diagnostic(operation, 'timeout', time.monotonic() - started)
                 raise SessionUnverified('GitHub 실행권 조회 시간 초과(timeout). 주문을 중단합니다.') from None

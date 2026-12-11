@@ -1,0 +1,12 @@
+{
+ "format": 1,
+ "checkpoint": "b10d83fa242d9d8f449dd517da978da572bf208976e1a8b9fad2de90d59512af",
+ "pc": "leehanwook",
+ "time": "2026-12-12T02:17:14+09:00",
+ "ciphertext_sha256": "a315cee3001a7d37125bf901be5cfb8095a17da3b589d0b96ccc1b24317cedb0",
+ "recipients": [
+  "DESKTOP-DLN2HJJ-00287f062990.pem",
+  "home-DESKTOP-DLN2HJJ.pem",
+  "leehanwook-c9198566ee7b.pem"
+ ]
+}
